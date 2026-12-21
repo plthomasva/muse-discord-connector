@@ -1,0 +1,6 @@
+# Filled-in connector docs carry your guild/channel/user IDs — keep them local.
+CONNECTOR.md
+connector.yaml
+*.token
+*secret*
+__pycache__/

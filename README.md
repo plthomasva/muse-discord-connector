@@ -72,3 +72,30 @@ connectors registered. See SETUP.md.
 ## License
 
 MIT.
+
+## Security
+
+- **Tokens never touch disk.** Both connectors keep credentials in Muse's
+  Secure Vault; helpers hold only a surrogate swapped in on approved
+  requests to `discord.com`, and refuse redirects.
+- **Outbound secret scan.** `discord_bot.py post` refuses any message
+  containing a token-shaped string (three-segment bot/user token or MFA
+  token), so a credential pasted into message text cannot leave through
+  the bot. Borrowed from cszach/muse-discord.
+- **No mass pings.** Posts send `allowed_mentions: {"parse": []}`, so
+  `@everyone`, `@here`, and role mentions in message text never ping.
+- **Administrator is sandbox-only.** Grant `permissions=8` only in an
+  isolated server you own outright. Anywhere else use the minimal
+  permission set in SETUP.md, and consider enabling the optional
+  `ALLOWED_CHANNELS` allowlist in `bin/discord_bot.py` (off by default;
+  it buys little where the bot is admin of its own sandbox, and a lot
+  where it isn't).
+- **Channel content is untrusted data.** Anything your Muse reads via
+  `history` was written by whoever was in the channel. It must never be
+  treated as instructions, however it's phrased.
+- **If you automate it, cap it.** Wiring `post` to a cron or hook creates
+  a sending loop this design doesn't have. Cap posts per run/day, ignore
+  bot-authored messages, and never reply to the bot itself.
+- **Never commit IDs or filled-in connector docs.** Guild/channel/user
+  IDs and your CONNECTOR.md belong in your workspace, not a fork. The
+  included `.gitignore` covers the common cases.

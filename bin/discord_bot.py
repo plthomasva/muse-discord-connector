@@ -10,11 +10,35 @@ Usage:
   discord_bot.py dm-open <user_id>         POST /users/@me/channels
 """
 import json
+import re
 import sys
 import urllib.request
 
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
+
+# --- Outbound safeguards (borrowed from cszach/muse-discord) ---
+# 1. Secret-shape scan: refuse to post anything that looks like a Discord
+#    bot/user token (three base64url segments) or an MFA token, so a
+#    credential pasted into message text can never leave through post.
+TOKEN_SHAPE = re.compile(r"[\w-]{24,}\.[\w-]{6,}\.[\w-]{27,}|mfa\.[\w-]{84,}")
+
+
+def check_outbound(text):
+    if TOKEN_SHAPE.search(text):
+        raise SystemExit("refused: message contains a token-shaped string")
+
+
+# 2. allowed_mentions lockdown on post (below): {"parse": []} makes
+#    @everyone/@here/role pings impossible at the API layer.
+#
+# 3. OPTIONAL channel allowlist for forkers: if you run this bot in a
+#    server where it is NOT the admin, or anywhere a wrong-target post
+#    would hurt, fill in the channel IDs it may post to and uncomment
+#    the check in main(). Left empty/off here: in a sandbox server where
+#    the bot is Administrator, the allowlist buys little.
+ALLOWED_CHANNELS = set()  # e.g. {"123456789012345678", "234567890123456789"}
+
 
 BASE = "https://discord.com/api/v10"
 
@@ -52,7 +76,16 @@ def main() -> int:
         limit = int(args[2]) if len(args) == 3 else 20
         result = call("GET", f"/channels/{args[1]}/messages?limit={limit}")
     elif len(args) >= 3 and args[0] == "post" and args[1].isdigit():
-        result = call("POST", f"/channels/{args[1]}/messages", {"content": " ".join(args[2:])})
+        # if ALLOWED_CHANNELS and args[1] not in ALLOWED_CHANNELS:
+        #     print("refused: channel not in ALLOWED_CHANNELS", file=sys.stderr)
+        #     return 2
+        text = " ".join(args[2:])
+        check_outbound(text)
+        result = call(
+            "POST",
+            f"/channels/{args[1]}/messages",
+            {"content": text, "allowed_mentions": {"parse": []}},
+        )
     elif len(args) == 2 and args[0] == "dm-open" and args[1].isdigit():
         result = call("POST", "/users/@me/channels", {"recipient_id": args[1]})
     else:
